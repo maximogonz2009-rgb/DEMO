@@ -3,13 +3,13 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Abrir el ZIP
-        run: for z in *.zip; do unzip -oq "$z" -d build; done
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -17,16 +17,21 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - name: Armar el proyecto Android
+      - name: Descomprimir el ZIP
+        run: for z in *.zip; do unzip -oq "$z" -d build; done
+      - name: Preparar Android
         working-directory: build/demo-capacitor
         run: |
           npm install
           npx cap add android
-          if [ -d res ]; then cp -r res/. android/app/src/main/res/; fi
+          sh setup-android.sh
       - name: Compilar APK
         working-directory: build/demo-capacitor/android
         run: chmod +x gradlew && ./gradlew assembleDebug
-      - uses: actions/upload-artifact@v7
-        with:
-          name: demo-apk
-          path: build/demo-capacitor/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/demo-capacitor/android/app/build/outputs/apk/debug/app-debug.apk demo.apk
+          gh release create "v${{ github.run_number }}" demo.apk --title "DEMO v${{ github.run_number }}" --notes "APK de prueba" --target "$GITHUB_SHA"
+
